@@ -38,7 +38,6 @@ kbd{font-family:Consolas,monospace;font-size:11px;border:1px solid var(--line);b
 .rail-nav .k{font-family:var(--f-kh);font-size:15px;font-weight:600;line-height:1.7}
 .rail-nav .e{font-size:11.5px;color:var(--slate)}
 .rail-foot{margin-top:auto;display:grid;gap:10px;padding:0 6px}
-.rail-moh{width:54px;opacity:.9}
 
 main{margin-left:var(--rail);min-height:100%}
 .view{display:none;padding:34px 48px 64px;max-width:1500px}
