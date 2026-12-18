@@ -78,8 +78,46 @@ const byId = {}; LIB.forEach(p => byId[p.id] = p);
 const idsToPosts = a => (a || []).map(id => byId[id]).filter(Boolean);
 const TYPE_ORDER = { 'Royal birthday': 0, 'Anniversary poster': 1, 'Observance poster': 2, 'Festival greeting': 3, 'Letter of wishes': 4, 'Birthday letter': 5 };
 const toEv = o => { const dt = parse(o.date); return { ...o, date: dt, key: o.date, inDays: daysBetween(TODAY, dt), posts: idsToPosts(o.ref), mine: idsToPosts(o.mine) }; };
-const ALL_EV = (EVENTS || []).map(toEv).sort((a, b) => a.key.localeCompare(b.key) || (TYPE_ORDER[a.type] ?? 9) - (TYPE_ORDER[b.type] ?? 9));
-const evByDate = {}; ALL_EV.forEach(e => (evByDate[e.key] = evByDate[e.key] || []).push(e));
+
+/* Event types staff can pick, and the poster category (colour, Ministry matching) each belongs to */
+const CATOF = {
+  'Letter of wishes': 'Letter of wishes', 'Birthday letter': 'Letter of wishes', 'Royal birthday': 'Birthday',
+  'Anniversary poster': 'Anniversary / celebration', 'Observance poster': 'Observance day', 'Festival greeting': 'Festival / greeting',
+  'Thank-you note': 'Thank you', 'Condolence': 'Condolence', 'Hospital event': 'Anniversary / celebration'
+};
+const TYPE_KH = {
+  'Letter of wishes': 'សារលិខិតជូនពរ', 'Birthday letter': 'លិខិតជូនពរជន្មាយុ', 'Royal birthday': 'ព្រះរាជពិធីបុណ្យចម្រើនព្រះជន្ម',
+  'Anniversary poster': 'ផ្ទាំងអបអរសាទរខួប', 'Observance poster': 'ផ្ទាំងទិវា', 'Festival greeting': 'ជូនពរបុណ្យ',
+  'Thank-you note': 'លិខិតអំណរគុណ', 'Condolence': 'សាររំលែកទុក្ខ', 'Hospital event': 'ព្រឹត្តិការណ៍មន្ទីរពេទ្យ'
+};
+const leap = y => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+
+/* Events staff added on the website (Supabase), turned into dated occurrences like events.js */
+let CUSTOM = null;   // null = not loaded (offline, or no login configured): events.js copies are used instead
+function customOcc(rows) {
+  const out = [], from = iso(addDays(TODAY, -45)), y0 = TODAY.getFullYear();
+  const cached = {}; (EVENTS || []).forEach(o => { if (String(o.id).startsWith('c-')) cached[o.id + '|' + o.date] = o; });
+  rows.forEach(r => {
+    const dates = r.repeats === 'yearly'
+      ? [y0 - 1, y0, y0 + 1].map(y => { const md = r.event_date.slice(5); return `${y}-${md === '02-29' && !leap(y) ? '02-28' : md}`; })
+      : [r.event_date];
+    dates.filter(d => d >= from).forEach(date => {
+      const id = 'c-' + r.id, c = cached[id + '|' + date] || {}, nth = r.since_year ? +date.slice(0, 4) - r.since_year : 0;
+      out.push({ id, kh: r.name_kh, en: r.name_en || '', type: r.type, c: CATOF[r.type] || 'Anniversary / celebration', date,
+        days: r.days || 1, nth: nth > 0 ? nth : null, lunar: c.lunar || '', ok: true, lead: r.lead_days ?? 5,
+        person: r.person || '', notes: r.notes || '', mine: c.mine || [], ref: c.ref || [], refYear: c.refYear || null, row: r });
+    });
+  });
+  return out;
+}
+let ALL_EV = [], evByDate = {};
+function buildEvents() {
+  const base = (EVENTS || []).filter(o => !(CUSTOM && String(o.id).startsWith('c-')));
+  ALL_EV = base.concat(CUSTOM ? customOcc(CUSTOM) : []).map(toEv)
+    .sort((a, b) => a.key.localeCompare(b.key) || (TYPE_ORDER[a.type] ?? 9) - (TYPE_ORDER[b.type] ?? 9));
+  evByDate = {}; ALL_EV.forEach(e => (evByDate[e.key] = evByDate[e.key] || []).push(e));
+}
+buildEvents();
 const ord = n => { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
 const isLetter = e => e.type === 'Letter of wishes' || e.type === 'Birthday letter';
 function nthTag(e) {
@@ -88,12 +126,13 @@ function nthTag(e) {
   if (e.type === 'Letter of wishes') return `<span class="tag nth">${kn(e.nth)} ឆ្នាំ · ${e.nth} years</span>`;
   return `<span class="tag nth">ខួបលើកទី${kn(e.nth)} · ${ord(e.nth)}</span>`;
 }
-const typeTag = e => { const t = T(e.c); return `<span class="tag" style="--c:${t.c}"><i></i><span class="kh">${t.kh}</span>· ${e.type || t.en}</span>`; };
-const extraTags = e => (e.days > 1 ? `<span class="tag">${kn(e.days)} ថ្ងៃ · ${e.days} days</span>` : '') + (e.ok === false ? '<span class="tag warn">◐ Date to confirm</span>' : '');
+const typeTag = e => { const t = T(e.c); return `<span class="tag" style="--c:${t.c}"><i></i><span class="kh">${t.kh}</span>· ${esc(e.type || t.en)}</span>`; };
+const extraTags = e => (e.days > 1 ? `<span class="tag">${kn(e.days)} ថ្ងៃ · ${e.days} days</span>` : '') + (e.ok === false ? '<span class="tag warn">◐ Date to confirm</span>' : '') +
+  (String(e.id).startsWith('c-') ? '<span class="tag added" title="Added by KSFH staff on the website">Added by staff</span>' : '');
 
 /* Without events.js, fall back to what the Ministry posted on the same dates last year */
 function upcoming(days = 60) {
-  if (EVENTS) return ALL_EV.filter(e => e.inDays >= 0 && e.inDays <= days);
+  if (EVENTS || ALL_EV.length) return ALL_EV.filter(e => e.inDays >= 0 && e.inDays <= days);
   const list = [];
   for (let i = 0; i <= days; i++) {
     const dt = addDays(TODAY, i), key = iso(dt), last = shiftYear(key, -1);
@@ -122,16 +161,17 @@ function show(v) {
 document.querySelectorAll('.rail-nav button').forEach(b => b.onclick = () => show(b.dataset.view));
 
 /* ================= TODAY ================= */
-const UP = upcoming();
+let UP = upcoming();
 let heroEv = UP[0];
 $('todayKh').textContent = khDate(TODAY);
 $('todayEn').textContent = enDate(TODAY);
-{
+function renderStats() {
   const wk = UP.filter(e => e.inDays <= 7).length, mo = UP.filter(e => e.inDays <= 30).length;
   $('todayStats').innerHTML = `<div class="stat"><b>${wk}</b><span>events in the next 7 days</span></div>
     <div class="stat"><b>${mo}</b><span>in the next 30 days</span></div>
     <div class="stat"><b>${LIB.length}</b><span>MoH references</span></div>`;
 }
+renderStats();
 
 function countBadge(n) {
   if (n === 0) return `<span class="count now"><span><b>ថ្ងៃនេះ</b></span></span>`;
@@ -173,6 +213,7 @@ function renderHero(animate) {
         ${posts.length ? `<button class="btn solid" id="heroOpen"><svg viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>View ${ev.refYear} ${isLetter(ev) ? 'letter' : 'poster'}${group ? 's' : ''}</button>` : ''}
         ${mine.length ? `<button class="btn${posts.length ? '' : ' solid'}" id="heroMine">${posts.length ? `Compare ${ev.refYear} ↔ ${mine[0].d.slice(0, 4)}` : `View ${mine[0].d.slice(0, 4)} post`}</button>` : ''}
         ${p0 ? `<a class="btn" href="${p0.url}" target="_blank" rel="noopener">Telegram ↗</a>` : ''}
+        ${ev.row ? `<button class="btn ed-only" id="heroEdit">✎ កែប្រែ · Edit event</button>` : ''}
       </div>
     </div>
     ${p0 ? `<div class="hero-art" id="heroArt" title="Open full size">
@@ -184,6 +225,7 @@ function renderHero(animate) {
   let cur = 0;
   const shown = posts.length ? posts : mine;
   if ($('heroOpen')) $('heroOpen').onclick = () => openLB(posts, cur);
+  if ($('heroEdit')) $('heroEdit').onclick = () => openEventForm(ev.row);
   if ($('heroMine')) $('heroMine').onclick = () => openLB([...mine, ...posts], 0);
   if ($('heroArt') && p0) $('heroArt').onclick = e => {
     const th = e.target.closest('.more img');
@@ -222,8 +264,9 @@ function renderUpcoming() {
   });
   $('upcoming').innerHTML = html || '<p class="muted">Nothing in the next 60 days.</p>';
 }
+let heroPicked = false;   // once someone picks a card, refreshes keep it
 function selectHero(ev, scroll) {
-  heroEv = ev;
+  heroEv = ev; heroPicked = true;
   $('upcoming').querySelectorAll('.ev').forEach(x => x.setAttribute('aria-selected', UP[+x.dataset.i] === ev));
   renderHero(true);
   if (scroll) $('hero').scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
@@ -299,7 +342,7 @@ function renderAgenda(n) {
 const calMove = k => { calM += k; if (calM < 0) { calM = 11; calY--; } if (calM > 11) { calM = 0; calY++; } renderCal(true); };
 $('calPrev').onclick = () => calMove(-1); $('calNext').onclick = () => calMove(1);
 $('calToday').onclick = () => { calY = TODAY.getFullYear(); calM = TODAY.getMonth(); renderCal(true); };
-const openDayFrom = el => { const c = el.closest('.day.has'); if (c) openSheet(c.dataset.key); };
+const openDayFrom = el => { const c = el.closest(isEditor ? '.day[data-key]' : '.day.has'); if (c) openSheet(c.dataset.key); };
 $('calGrid').onclick = e => openDayFrom(e.target);
 $('calGrid').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDayFrom(e.target); } };
 $('calAgenda').onclick = e => { const a = e.target.closest('.ag'); if (a) openSheet(a.dataset.key); };
@@ -320,16 +363,21 @@ onSwipe($('calGrid'), k => calMove(k));
 function openSheet(key) {
   const { posts, ghost } = dayPosts(key), dt = parse(key), evs = dayEvents(key);
   const count = [evs.length ? `${evs.length} event${evs.length > 1 ? 's' : ''}` : '', posts.length ? `${posts.length} post${posts.length > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · ');
-  $('sheetTitle').innerHTML = `<span class="kh">${khDate(dt)}</span>${enDate(dt)} · ${count}`;
+  sheetKey = key;
+  $('sheetTitle').innerHTML = `<span class="kh">${khDate(dt)}</span>${enDate(dt)}${count ? ` · ${count}` : ''}`;
   const evHtml = evs.map((e, i) => `<div class="sheet-ev" style="--c:${T(e.c).c}">
       <div class="row">${typeTag(e)}${nthTag(e)}${extraTags(e)}</div>
       <h3 class="kh">${esc(e.kh)}</h3>${e.en ? `<p class="muted">${esc(e.en)}</p>` : ''}
       ${e.lunar ? `<p class="lunar-line kh">${esc(e.lunar)}</p>` : ''}
       ${e.person ? `<p class="person kh"><em>ផ្ញើជូន · To</em>${esc(e.person)}</p>` : ''}
-      <div class="row"><button class="btn sm solid" data-ev="${i}">Open in Today →</button>
+      ${e.row && e.notes ? `<p class="notes small muted">${esc(e.notes)}</p>` : ''}
+      <div class="row">${e.inDays >= 0 ? `<button class="btn sm solid" data-ev="${i}">Open in Today →</button>` : ''}
+        ${e.row ? `<button class="btn sm ed-only" data-edit="${i}">✎ Edit</button>` : ''}
         <span class="small ${e.mine.length ? 'ok' : 'muted'}">${e.mine.length ? '✓ Ministry has posted' : e.inDays >= 0 ? "Ministry hasn't posted yet" : 'No Ministry post found'}${e.refYear ? ` · reference: ${e.refYear}` : ''}</span></div>
     </div>`).join('');
-  $('sheetBody').innerHTML = evHtml + (posts.length ? (ghost ? `<p class="sheet-sub">Last year's Ministry versions · what to expect</p>` : evs.length ? '<p class="sheet-sub">Ministry posts on this day</p>' : '') : '') +
+  const addHtml = `<div class="sheet-add ed-only"><button class="btn solid" data-add="${key}"><span class="plus">+</span> បន្ថែមព្រឹត្តិការណ៍នៅថ្ងៃនេះ · Add an event on this day</button></div>`;
+  $('sheetBody').innerHTML = addHtml + evHtml + (!evs.length && !posts.length ? '<p class="muted sheet-empty">Nothing on this day yet.</p>' : '') +
+    (posts.length ? (ghost ? `<p class="sheet-sub">Last year's Ministry versions · what to expect</p>` : evs.length ? '<p class="sheet-sub">Ministry posts on this day</p>' : '') : '') +
     posts.map((p, i) => {
       const t = T(p.c);
       return `<div class="sheet-item"><img src="${p.img[0]}" data-i="${i}" alt="${esc(p.title)}">
@@ -339,12 +387,14 @@ function openSheet(key) {
     }).join('');
   $('sheetBody').onclick = e => {
     const b = e.target.closest('[data-ev]');
-    if (b) { closeSheet(); show('today'); selectHero(evs[+b.dataset.ev], false); return; }
+    if (b) { closeSheet(); show('today'); selectHero(UP.find(x => x.id === evs[+b.dataset.ev].id && x.key === evs[+b.dataset.ev].key) || evs[+b.dataset.ev], false); return; }
+    const ed = e.target.closest('[data-edit]'); if (ed) { openEventForm(evs[+ed.dataset.edit].row); return; }
     const im = e.target.closest('img[data-i]'); if (im) openLB(posts, +im.dataset.i);
   };
   $('sheet').classList.add('open'); $('sheet').setAttribute('aria-hidden', 'false'); $('sheetClose').focus();
 }
-const closeSheet = () => { $('sheet').classList.remove('open'); $('sheet').setAttribute('aria-hidden', 'true'); };
+let sheetKey = null;
+const closeSheet = () => { $('sheet').classList.remove('open'); $('sheet').setAttribute('aria-hidden', 'true'); sheetKey = null; };
 $('sheetClose').onclick = closeSheet;
 $('sheet').onclick = e => { if (e.target.id === 'sheet') closeSheet(); };
 
@@ -412,7 +462,8 @@ onSwipe($('lb'), k => { if (lbList.length > 1) lbStep(k); });
 
 /* ---------- Keyboard ---------- */
 document.addEventListener('keydown', e => {
-  const typing = /INPUT|TEXTAREA/.test(document.activeElement.tagName);
+  if (document.querySelector('dialog[open]')) return;   // the dialog handles its own keys (Esc closes it)
+  const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
   if ($('lb').classList.contains('open')) {
     if (e.key === 'Escape') closeLB(); else if (e.key === 'ArrowLeft') lbStep(-1); else if (e.key === 'ArrowRight') lbStep(1);
     return;
@@ -429,9 +480,143 @@ document.addEventListener('keydown', e => {
   }
 });
 
+/* ================= STAFF LOGIN + ADDED EVENTS (Supabase) ================= */
+const CFG = window.KSFH_CONFIG || {};
+let sb = null, user = null, isEditor = false, editing = null;
+
+function refreshEvents(focusId, focusKey) {
+  const prev = heroEv ? heroEv.id + '|' + heroEv.key : '';
+  buildEvents(); UP = upcoming();
+  const focus = focusId && UP.find(e => e.id === focusId && (!focusKey || e.key === focusKey));
+  if (focus) heroPicked = true;
+  heroEv = focus || (heroPicked && UP.find(e => e.id + '|' + e.key === prev)) || UP[0];
+  renderStats(); renderHero(false); renderUpcoming(); renderSyncInfo();
+  if (views.cal.classList.contains('on')) renderCal(false);
+  if (sheetKey) openSheet(sheetKey);
+}
+function renderAuth() {
+  document.body.classList.toggle('editor', isEditor);
+  document.querySelectorAll('.auth-btn').forEach(b => {
+    b.hidden = !sb;
+    b.classList.toggle('in', !!user);
+    b.innerHTML = user
+      ? `<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><span><b>${esc(user.email)}</b><small>${isEditor ? 'Editor · ' : 'View only · '}ចេញ Log out</small></span>`
+      : `<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span><b>ចូលគណនីបុគ្គលិក</b><small>Staff login</small></span>`;
+    b.title = user ? 'Log out' : 'Staff login: add and edit events';
+  });
+}
+async function setUser(u) {
+  user = u; isEditor = false;
+  if (u) { try { const { data } = await sb.rpc('ksfh_is_editor'); isEditor = data === true; } catch { isEditor = false; } }
+  renderAuth();
+  renderHero(false);
+  if (sheetKey) openSheet(sheetKey);
+}
+async function loadCustom() {
+  const { data, error } = await sb.from('events_custom').select('*').order('event_date');
+  if (error) { console.warn('Added events not loaded:', error.message); return false; }
+  CUSTOM = data || []; refreshEvents(); return true;
+}
+function loadScript(src) {
+  return new Promise((ok, fail) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = fail; document.head.appendChild(s); });
+}
+async function initBackend() {
+  if (!CFG.supabaseUrl || !CFG.supabaseKey) return;
+  if (!(window.supabase && window.supabase.createClient)) {
+    try { await loadScript('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js'); }
+    catch { console.warn('Login service unreachable (offline?): showing the events saved at the last sync.'); return; }
+  }
+  sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true } });
+  renderAuth();
+  // do not await Supabase calls inside this callback (it runs inside the auth lock)
+  sb.auth.onAuthStateChange((_ev, session) => setTimeout(() => setUser(session ? session.user : null), 0));
+  await loadCustom();
+}
+
+/* ---------- dialogs ---------- */
+const openDlg = d => { d.showModal(); d.querySelector('input,select')?.focus(); };
+document.querySelectorAll('dialog').forEach(d => {
+  d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-close]')) d.close(); });
+});
+
+/* ---------- login ---------- */
+document.querySelectorAll('.auth-btn').forEach(b => b.onclick = async () => {
+  if (!sb) return;
+  if (user) { await sb.auth.signOut(); say('Logged out'); return; }
+  $('loginForm').reset(); $('loginErr').textContent = ''; openDlg($('loginDlg'));
+});
+$('loginForm').onsubmit = async e => {
+  e.preventDefault();
+  const f = new FormData(e.target), email = String(f.get('email')).trim(), password = String(f.get('password'));
+  if (!email || !password) { $('loginErr').textContent = 'Enter your email and password.'; return; }
+  $('loginGo').disabled = true; $('loginErr').textContent = '';
+  const { data, error } = await sb.auth.signInWithPassword({ email, password });
+  $('loginGo').disabled = false;
+  if (error) { $('loginErr').textContent = /invalid/i.test(error.message) ? 'Wrong email or password.' : error.message; return; }
+  $('loginDlg').close();
+  await setUser(data.user);
+  say(isEditor ? 'Logged in · you can add events' : 'Logged in, but this account is not on the editors list');
+};
+
+/* ---------- add / edit an event ---------- */
+$('evType').innerHTML = Object.keys(CATOF).map(k => `<option value="${k}">${TYPE_KH[k]} · ${k}</option>`).join('');
+let leadTouched = false;
+$('evLead').oninput = () => leadTouched = true;
+$('evType').onchange = () => { if (!leadTouched) $('evLead').value = /letter|note|Condolence/i.test($('evType').value) ? 10 : 5; };
+function openEventForm(row, dateKey) {
+  if (!isEditor) return;
+  editing = row || null; leadTouched = !!row;
+  const f = $('evForm'); f.reset(); $('evErr').textContent = '';
+  const v = row || { event_date: dateKey || TODAY_ISO, days: 1, type: 'Anniversary poster', repeats: 'once', lead_days: 5 };
+  ['name_kh', 'name_en', 'event_date', 'days', 'type', 'repeats', 'lead_days', 'since_year', 'person', 'moh_keywords', 'notes']
+    .forEach(k => { if (f.elements[k]) f.elements[k].value = v[k] ?? ''; });
+  $('evDlgTitle').innerHTML = row ? '<span class="kh">កែប្រែព្រឹត្តិការណ៍</span>Edit event' : '<span class="kh">បន្ថែមព្រឹត្តិការណ៍</span>Add an event';
+  $('evDelete').hidden = !row;
+  $('evMeta').textContent = row ? `Added by ${row.created_by || 'staff'} · ${String(row.created_at).slice(0, 10)}${row.updated_by ? ` · last edited by ${row.updated_by}` : ''}` : 'Saved events show here at once, for everyone. The office PC sends reminders for them from its next sync (10:00 / 18:30).';
+  openDlg($('evDlg'));
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-add]'); if (b) openEventForm(null, b.dataset.add || undefined); });
+const writeError = err => /row-level security|permission|42501/i.test(err.message || '')
+  ? 'This login is not on the editors list. Ask the media team to add your email in Supabase.' : (err.message || 'Could not save.');
+$('evForm').onsubmit = async e => {
+  e.preventDefault();
+  const f = e.target, g = k => String(f.elements[k].value || '').trim(), num = k => g(k) === '' ? null : Number(g(k));
+  const row = { name_kh: g('name_kh'), name_en: g('name_en') || null, event_date: g('event_date'), days: num('days') || 1, type: g('type'),
+    repeats: g('repeats'), lead_days: num('lead_days') ?? 5, since_year: num('since_year'), person: g('person') || null,
+    moh_keywords: g('moh_keywords') || null, notes: g('notes') || null };
+  if (!row.name_kh) { $('evErr').textContent = 'Enter the event name in Khmer.'; f.elements.name_kh.focus(); return; }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(row.event_date)) { $('evErr').textContent = 'Pick a date.'; f.elements.event_date.focus(); return; }
+  if (row.since_year && row.since_year > +row.event_date.slice(0, 4)) { $('evErr').textContent = 'The first year must be before the event date.'; return; }
+  $('evSave').disabled = true; $('evErr').textContent = '';
+  const res = editing
+    ? await sb.from('events_custom').update(row).eq('id', editing.id).select().single()
+    : await sb.from('events_custom').insert(row).select().single();
+  $('evSave').disabled = false;
+  if (res.error) { $('evErr').textContent = writeError(res.error); return; }
+  $('evDlg').close();
+  CUSTOM = (CUSTOM || []).filter(r => r.id !== res.data.id).concat(res.data);
+  const occ = customOcc([res.data]).map(o => o.date).find(d => d >= TODAY_ISO);
+  refreshEvents('c-' + res.data.id, occ);
+  if (views.cal.classList.contains('on') && occ) { calY = +occ.slice(0, 4); calM = +occ.slice(5, 7) - 1; renderCal(false); }
+  say(editing ? 'Event updated' : 'Event added · everyone can see it now');
+  loadCustom();
+};
+$('evDelete').onclick = async () => {
+  if (!editing || !confirm(`Delete "${editing.name_kh}"? This cannot be undone.`)) return;
+  const { error } = await sb.from('events_custom').delete().eq('id', editing.id);
+  if (error) { $('evErr').textContent = writeError(error); return; }
+  $('evDlg').close();
+  CUSTOM = (CUSTOM || []).filter(r => r.id !== editing.id); refreshEvents();
+  say('Event deleted');
+};
+
 /* ---------- Boot ---------- */
-$('syncInfo').innerHTML = `<b>MoH data</b> updated ${esc((window.MOH_SYNCED || '').replace('T', ' '))}<br>${LIB.length} posters · ${years.join(', ')}` +
-  (EVENTS ? `<br><b>Events</b> ${new Set(ALL_EV.map(e => e.id)).size} in the list` : '<br><b>Events</b> list not built yet');
+function renderSyncInfo() {
+  $('syncInfo').innerHTML = `<b>MoH data</b> updated ${esc((window.MOH_SYNCED || '').replace('T', ' '))}<br>${LIB.length} posters · ${years.join(', ')}` +
+    (ALL_EV.length ? `<br><b>Events</b> ${new Set(ALL_EV.map(e => e.id)).size} in the list${CUSTOM && CUSTOM.length ? ` (${CUSTOM.length} added by staff)` : ''}` : '<br><b>Events</b> list not built yet');
+}
+renderSyncInfo();
+initBackend();
 if (EVENTS) $('upNote').textContent = 'From the KSFH event list. Each card shows the Ministry of Health\'s version from last year; ✓ MoH means they have posted this year\'s.';
 renderHero(true); renderUpcoming(); renderLatest(); renderCalChips(); renderLibChips(); renderLib(false);
 const start = location.hash.slice(1); if (views[start]) show(start);

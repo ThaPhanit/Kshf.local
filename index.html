@@ -21,6 +21,7 @@
 <header class="mhead">
   <img src="assets/ksfh-logo.png" alt="Khmer-Soviet Friendship Hospital">
   <p class="kh">កម្មវិធីរៀបចំផែនការ<small>Media Planner</small></p>
+  <button class="auth-btn" hidden></button>
 </header>
 
 <nav class="rail" aria-label="Views">
@@ -32,6 +33,7 @@
     <li><button data-view="lib"><span class="n"><span>03</span></span><span class="k">បណ្ណាល័យក្រសួង</span><span class="e">MoH library</span></button></li>
   </ol>
   <div class="rail-foot">
+    <button class="auth-btn" hidden></button>
     <img src="assets/moh-logo.png" alt="Ministry of Health" class="rail-moh">
     <p id="syncInfo" class="small"></p>
     <p class="small muted keys">Keys: <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> views · <kbd>←</kbd> <kbd>→</kbd> browse · <kbd>/</kbd> search</p>
@@ -47,6 +49,7 @@
         <p class="today-en" id="todayEn"></p>
       </div>
       <div class="today-stats" id="todayStats"></div>
+      <button class="btn solid add-ev ed-only" data-add=""><span class="plus">+</span> បន្ថែមព្រឹត្តិការណ៍ · Add event</button>
     </header>
 
     <article class="hero" id="hero" aria-live="polite"></article>
@@ -76,6 +79,7 @@
         <h1 id="calTitle"></h1>
         <button class="icon-btn" id="calNext" aria-label="Next month">›</button>
         <button class="btn sm" id="calToday">ថ្ងៃនេះ · Today</button>
+        <button class="btn sm solid add-ev ed-only" data-add=""><span class="plus">+</span> Add event</button>
       </div>
       <div class="chips" id="calChips"></div>
     </header>
@@ -119,8 +123,45 @@
   <button class="icon-btn lb-close" id="lbClose" aria-label="Close">✕</button>
 </div>
 
+<!-- ============ STAFF LOGIN ============ -->
+<dialog class="dlg" id="loginDlg" aria-labelledby="loginTitle">
+  <form id="loginForm" novalidate>
+    <header><h2 id="loginTitle"><span class="kh">ចូលគណនីបុគ្គលិក</span>Staff login</h2><button type="button" class="icon-btn" data-close aria-label="Close">✕</button></header>
+    <p class="muted small">For KSFH staff who add and edit events. Anyone can view the planner without logging in.</p>
+    <label><span><span class="kh">អ៊ីមែល</span> · Email</span><input type="email" name="email" required autocomplete="username" inputmode="email"></label>
+    <label><span><span class="kh">ពាក្យសម្ងាត់</span> · Password</span><input type="password" name="password" required autocomplete="current-password"></label>
+    <p class="err" id="loginErr" role="alert"></p>
+    <footer><button class="btn solid" type="submit" id="loginGo">ចូល · Log in</button></footer>
+  </form>
+</dialog>
+
+<!-- ============ ADD / EDIT EVENT ============ -->
+<dialog class="dlg wide" id="evDlg" aria-labelledby="evDlgTitle">
+  <form id="evForm" novalidate>
+    <header><h2 id="evDlgTitle"></h2><button type="button" class="icon-btn" data-close aria-label="Close">✕</button></header>
+    <div class="fgrid">
+      <label class="full"><span><span class="kh">ឈ្មោះព្រឹត្តិការណ៍ជាភាសាខ្មែរ</span> · Name in Khmer <i>*</i></span><input name="name_kh" required maxlength="300" lang="km"></label>
+      <label class="full"><span>Name in English</span><input name="name_en" maxlength="300" lang="en"></label>
+      <label><span><span class="kh">កាលបរិច្ឆេទ</span> · Date <i>*</i></span><input type="date" name="event_date" required></label>
+      <label><span><span class="kh">រយៈពេល</span> · Days</span><input type="number" name="days" min="1" max="30" value="1" inputmode="numeric"></label>
+      <label><span><span class="kh">ប្រភេទ</span> · Type <i>*</i></span><select name="type" required id="evType"></select></label>
+      <label><span><span class="kh">កើតឡើង</span> · Happens</span><select name="repeats"><option value="once">ម្តង · Once</option><option value="yearly">រៀងរាល់ឆ្នាំ · Every year</option></select></label>
+      <label><span><span class="kh">រំលឹកមុន</span> · Remind (days before)</span><input type="number" name="lead_days" min="0" max="60" value="5" inputmode="numeric" id="evLead"></label>
+      <label><span><span class="kh">ឆ្នាំដំបូង</span> · First year <small>for "28th" / "turns 75"</small></span><input type="number" name="since_year" min="1900" max="2100" placeholder="1979" inputmode="numeric"></label>
+      <label class="full"><span><span class="kh">ផ្ញើជូន</span> · Recipient or person</span><input name="person" maxlength="500" lang="km"></label>
+      <label class="full"><span>Words to find the Ministry's post <small>optional · separate with ;</small></span><input name="moh_keywords" maxlength="300" placeholder="សន្តិភាព;ខួប" lang="km"></label>
+      <label class="full"><span><span class="kh">កំណត់ចំណាំ</span> · Notes</span><textarea name="notes" rows="3" maxlength="2000"></textarea></label>
+    </div>
+    <p class="err" id="evErr" role="alert"></p>
+    <p class="small muted" id="evMeta"></p>
+    <footer><button type="button" class="btn danger" id="evDelete" hidden>លុប · Delete</button><span class="sp"></span>
+      <button type="button" class="btn" data-close>Cancel</button><button class="btn solid" type="submit" id="evSave">រក្សាទុក · Save</button></footer>
+  </form>
+</dialog>
+
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+<script src="config.js" onerror="this.remove()"></script>
 <script src="data/library.js"></script>
 <script src="data/events.js" onerror="this.remove()"></script>
 <script src="app.js"></script>
