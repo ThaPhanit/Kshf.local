@@ -1,0 +1,13 @@
+{
+  "name": "KSFH Media Planner",
+  "short_name": "KSFH Planner",
+  "description": "Upcoming events and Ministry of Health poster references for the KSFH media team.",
+  "start_url": "./index.html#today",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#FFFFFF",
+  "theme_color": "#2E3092",
+  "icons": [
+    { "src": "assets/ksfh-mark.png", "sizes": "any", "type": "image/png", "purpose": "any" }
+  ]
+}

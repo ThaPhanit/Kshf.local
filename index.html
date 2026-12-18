@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="km">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>KSFH Media Planner · កម្មវិធីរៀបចំផែនការប្រព័ន្ធផ្សព្វផ្សាយ</title>
+<meta name="description" content="Khmer-Soviet Friendship Hospital media calendar: upcoming Cambodian national, royal and health events, with the Ministry of Health's posters and letters as design references.">
+<meta name="theme-color" content="#2E3092">
+<meta property="og:title" content="KSFH Media Planner · កម្មវិធីរៀបចំផែនការប្រព័ន្ធផ្សព្វផ្សាយ">
+<meta property="og:description" content="Upcoming events and Ministry of Health poster references for the KSFH media team.">
+<meta property="og:type" content="website">
+<link rel="icon" href="assets/favicon-32.png">
+<link rel="apple-touch-icon" href="assets/ksfh-mark.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kantumruy+Pro:wght@300;400;500;600;700&family=Montserrat:wght@400;500;600;700;800&family=Moul&display=swap">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<header class="mhead">
+  <img src="assets/ksfh-logo.png" alt="Khmer-Soviet Friendship Hospital">
+  <p class="kh">កម្មវិធីរៀបចំផែនការ<small>Media Planner</small></p>
+</header>
+
+<nav class="rail" aria-label="Views">
+  <img class="rail-logo" src="assets/ksfh-logo.png" alt="Khmer-Soviet Friendship Hospital">
+  <p class="rail-app"><span class="kh">កម្មវិធីរៀបចំផែនការ</span>Media Planner</p>
+  <ol class="rail-nav">
+    <li><button data-view="today" class="on"><span class="n"><span>01</span></span><span class="k">ថ្ងៃនេះ</span><span class="e">Today &amp; next up</span></button></li>
+    <li><button data-view="cal"><span class="n"><span>02</span></span><span class="k">ប្រតិទិន</span><span class="e">Calendar</span></button></li>
+    <li><button data-view="lib"><span class="n"><span>03</span></span><span class="k">បណ្ណាល័យក្រសួង</span><span class="e">MoH library</span></button></li>
+  </ol>
+  <div class="rail-foot">
+    <img src="assets/moh-logo.png" alt="Ministry of Health" class="rail-moh">
+    <p id="syncInfo" class="small"></p>
+    <p class="small muted keys">Keys: <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> views · <kbd>←</kbd> <kbd>→</kbd> browse · <kbd>/</kbd> search</p>
+  </div>
+</nav>
+
+<main>
+  <!-- ============ TODAY ============ -->
+  <section class="view on" id="v-today" aria-label="Today">
+    <header class="today-head">
+      <div>
+        <p class="today-kh kh" id="todayKh"></p>
+        <p class="today-en" id="todayEn"></p>
+      </div>
+      <div class="today-stats" id="todayStats"></div>
+    </header>
+
+    <article class="hero" id="hero" aria-live="polite"></article>
+
+    <section class="strip">
+      <div class="strip-head">
+        <h2><span class="kh">ព្រឹត្តិការណ៍ខាងមុខ</span>Coming up · next 60 days</h2>
+        <p class="muted small" id="upNote">Based on what the Ministry posted on the same dates last year. Lunar festivals move each year.</p>
+      </div>
+      <div class="rail-scroll" id="upcoming" role="listbox" aria-label="Upcoming events"></div>
+    </section>
+
+    <section class="strip">
+      <div class="strip-head">
+        <h2><span class="kh">ក្រសួងទើបផុស</span>Latest from the Ministry</h2>
+        <p class="muted small">Ceremonial posters and letters from the last 14 days.</p>
+      </div>
+      <div class="rail-scroll" id="latest"></div>
+    </section>
+  </section>
+
+  <!-- ============ CALENDAR ============ -->
+  <section class="view" id="v-cal" aria-label="Calendar">
+    <header class="cal-head">
+      <div class="cal-title">
+        <button class="icon-btn" id="calPrev" aria-label="Previous month">‹</button>
+        <h1 id="calTitle"></h1>
+        <button class="icon-btn" id="calNext" aria-label="Next month">›</button>
+        <button class="btn sm" id="calToday">ថ្ងៃនេះ · Today</button>
+      </div>
+      <div class="chips" id="calChips"></div>
+    </header>
+    <p class="cal-note muted small"><span class="ghost-key"></span> Future days show your events, with last year's Ministry version faded behind them: what to expect.</p>
+    <div class="cal-grid" id="calGrid"></div>
+    <div class="cal-agenda" id="calAgenda"></div>
+  </section>
+
+  <!-- ============ LIBRARY ============ -->
+  <section class="view" id="v-lib" aria-label="MoH library">
+    <header class="lib-head">
+      <div>
+        <h1><span class="kh">បណ្ណាល័យរូបភាពក្រសួងសុខាភិបាល</span>Ministry of Health reference library</h1>
+        <p class="muted" id="libCount"></p>
+      </div>
+      <label class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+        <input id="libSearch" type="search" placeholder="ស្វែងរក ឈ្មោះ ព្រឹត្តិការណ៍ · Search names, events" aria-label="Search the library"></label>
+    </header>
+    <div class="lib-filters">
+      <div class="chips" id="libTypes"></div>
+      <div class="chips" id="libYears"></div>
+    </div>
+    <div class="lib-grid" id="libGrid"></div>
+  </section>
+</main>
+
+<!-- ============ DAY SHEET ============ -->
+<aside class="sheet" id="sheet" aria-hidden="true">
+  <div class="sheet-box" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <header><h2 id="sheetTitle"></h2><button class="icon-btn" id="sheetClose" aria-label="Close">✕</button></header>
+    <div id="sheetBody"></div>
+  </div>
+</aside>
+
+<!-- ============ LIGHTBOX ============ -->
+<div class="lightbox" id="lb" aria-hidden="true" role="dialog" aria-modal="true" aria-label="Poster viewer">
+  <button class="lb-nav lb-prev" id="lbPrev" aria-label="Previous">‹</button>
+  <figure class="lb-fig"><img id="lbImg" alt=""></figure>
+  <button class="lb-nav lb-next" id="lbNext" aria-label="Next">›</button>
+  <div class="lb-info" id="lbInfo"></div>
+  <button class="icon-btn lb-close" id="lbClose" aria-label="Close">✕</button>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="data/library.js"></script>
+<script src="data/events.js" onerror="this.remove()"></script>
+<script src="app.js"></script>
+</body>
+</html>
