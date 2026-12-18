@@ -3,6 +3,6 @@
    They are meant to be public: what staff can change is decided by the database rules in supabase\setup.sql.
    Leave them empty to run the planner without logins. */
 window.KSFH_CONFIG = {
-  supabaseUrl: '',
-  supabaseKey: ''
+  supabaseUrl: 'https://tiiauvryqcxwijwvjnrx.supabase.co',
+  supabaseKey: 'sb_publishable_gQH0BLAfPA01aC-mcSmjTA_B0XFfGg7'
 };
