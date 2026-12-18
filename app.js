@@ -505,9 +505,19 @@ function renderAuth() {
     b.title = user ? 'Log out' : 'Staff login: add and edit events';
   });
 }
-async function setUser(u) {
-  user = u; isEditor = false;
-  if (u) { try { const { data } = await sb.rpc('ksfh_is_editor'); isEditor = data === true; } catch { isEditor = false; } }
+// Supabase re-announces the same login on token refresh and when the tab regains focus.
+// Check the editors list once per login; never drop editor rights while a re-check is running.
+let authSeq = 0, checkedFor = null, authDone = Promise.resolve();
+const setUser = u => (authDone = applyUser(u, ++authSeq));
+async function applyUser(u, seq) {
+  user = u;
+  if (!u) { isEditor = false; checkedFor = null; }
+  else if (checkedFor !== u.id) {
+    let ok = false;
+    try { const { data, error } = await sb.rpc('ksfh_is_editor'); ok = !error && data === true; } catch { ok = false; }
+    if (seq !== authSeq) return authDone; // a newer login event took over: wait for that one
+    isEditor = ok; checkedFor = u.id;
+  }
   renderAuth();
   renderHero(false);
   if (sheetKey) openSheet(sheetKey);
@@ -564,7 +574,11 @@ let leadTouched = false;
 $('evLead').oninput = () => leadTouched = true;
 $('evType').onchange = () => { if (!leadTouched) $('evLead').value = /letter|note|Condolence/i.test($('evType').value) ? 10 : 5; };
 function openEventForm(row, dateKey) {
-  if (!isEditor) return;
+  if (!isEditor) {
+    if (!user) { $('loginForm').reset(); $('loginErr').textContent = ''; openDlg($('loginDlg')); }
+    else say('This login is not on the editors list. Ask the media team to add your email in Supabase.');
+    return;
+  }
   editing = row || null; leadTouched = !!row;
   const f = $('evForm'); f.reset(); $('evErr').textContent = '';
   const v = row || { event_date: dateKey || TODAY_ISO, days: 1, type: 'Anniversary poster', repeats: 'once', lead_days: 5 };
